@@ -1,0 +1,27 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:lmsdb_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  jwt:
+    secret: test-jwt-secret-key-at-least-64-characters-long-for-unit-tests-2026-lms
+    expiration-ms: 3600000
+  aws:
+    region: us-east-1
+    s3:
+      bucket-name: lms-video-storage-baotai-dev
+      video-prefix: videos/
+      upload-url-expiration-minutes: 15
+      play-url-expiration-minutes: 20
+      max-video-size-bytes: 104857600
+      total-storage-quota-bytes: 524288000
+    dynamodb:
+      progress-table: lms-learning-progress-dev
