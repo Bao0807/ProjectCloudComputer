@@ -1,0 +1,48 @@
+# Local planning, rubric & temporary office files (do not push to GitHub)
+~$*
+*.tmp
+*.zip
+
+# Secrets, AWS credentials, SSH keys & local overrides (NEVER commit!)
+.env
+.env.*
+*.env
+*.pem
+*.ppk
+*.key
+*.p12
+*.jks
+.aws/
+aws-credentials*
+eb-options.json
+audit_week1.txt
+application-secret*.yml
+application-secret*.properties
+
+# Java / Maven build outputs (do not commit .jar / target/)
+**/target/
+*.jar
+*.war
+*.log
+
+# Future React frontend build & dependencies
+**/node_modules/
+**/dist/
+**/build/
+
+# Sample test videos (avoid pushing large media files to Git)
+*.mp4
+*.webm
+*.mov
+*.avi
+
+# IDE & OS metadata
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+.DS_Store
+Thumbs.db
+desktop.ini

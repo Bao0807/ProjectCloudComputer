@@ -1,0 +1,26 @@
+# Build & IDE
+target/
+.mvn/
+!.mvn/wrapper/maven-wrapper.jar
+!.mvn/wrapper/maven-wrapper.properties
+*.iml
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+
+# Secrets & local environment files (NEVER commit to Git!)
+.env
+.env.*
+*.pem
+*.ppk
+*.key
+aws-credentials*
+eb-options.json
+application-secret*.yml
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
