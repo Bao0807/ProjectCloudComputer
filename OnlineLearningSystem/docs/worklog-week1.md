@@ -11,7 +11,7 @@
 
 ## 1. Chi Tiết Công Việc Thực Hiện
 
-### A. Thành viên 1: Trần Như Bảo — Tổng: 8.5 giờ
+### A. Thành viên 1: Trần Như Bảo (MSSV: 24110161) — Tổng: 8.5 giờ
 
 | STT | Nội dung công việc | Số giờ | Link minh chứng |
 | :-: | :--- | :-: | :--- |
@@ -21,7 +21,7 @@
 | 4 | Apply Tags & Kiểm tra chung: gắn đồng bộ 5 Tags chuẩn (`Project`, `Environment`, `Owner`, `CostCenter`, `ManagedBy`) cho toàn bộ tài nguyên mạng & bảo mật và đẩy tài liệu Tuần 1 lên Git. | 1.5h | [Ảnh Tags & Git Commit](https://github.com/Bao0807/ProjectCloudComputer/tree/main/OnlineLearningSystem/docs/evidence/week1) |
 | | **Tổng cộng** | **8.5h** | |
 
-### B. Thành viên 2: Nguyễn Chí Tài — Tổng: 8.0 giờ
+### B. Thành viên 2: Nguyễn Chí Tài (MSSV: 24110320) — Tổng: 8.0 giờ
 
 | STT | Nội dung công việc | Số giờ | Link minh chứng |
 | :-: | :--- | :-: | :--- |
