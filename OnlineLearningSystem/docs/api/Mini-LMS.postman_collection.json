@@ -1,0 +1,355 @@
+{
+  "info": {
+    "name": "Mini LMS Backend API — Week 2 AWS Component Tests (TC-01 to TC-08)",
+    "_postman_id": "9bc08095-6f53-495c-ae1d-3016568ee001",
+    "description": "End-to-end test suite for Spring Boot Backend deployed on AWS Elastic Beanstalk (Corretto 21) + RDS PostgreSQL 18 + S3 Presigned URLs + DynamoDB.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://lms-backend-dev.eba-54fjm5rt.us-east-1.elasticbeanstalk.com" },
+    { "key": "instructorToken", "value": "" },
+    { "key": "studentToken", "value": "" },
+    { "key": "courseId", "value": "1" },
+    { "key": "lesson1Id", "value": "1" },
+    { "key": "lesson2Id", "value": "2" },
+    { "key": "uploadUrl", "value": "" },
+    { "key": "playUrl", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "TC-01: Elastic Beanstalk & RDS Health",
+      "item": [
+        {
+          "name": "GET / (Root Probe)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/" }
+        },
+        {
+          "name": "GET /actuator/health (Verify DB UP)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health" }
+        }
+      ]
+    },
+    {
+      "name": "TC-02: Auth (JWT & RBAC on RDS)",
+      "item": [
+        {
+          "name": "Register INSTRUCTOR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.accessToken) pm.collectionVariables.set('instructorToken', json.data.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Tran Nhu Bao\",\n  \"email\": \"instructor@lms.edu.vn\",\n  \"password\": \"LmsPass123\",\n  \"role\": \"INSTRUCTOR\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register"
+          }
+        },
+        {
+          "name": "Register STUDENT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.accessToken) pm.collectionVariables.set('studentToken', json.data.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Nguyen Chi Tai\",\n  \"email\": \"student@lms.edu.vn\",\n  \"password\": \"LmsPass123\",\n  \"role\": \"STUDENT\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register"
+          }
+        },
+        {
+          "name": "RBAC Negative: STUDENT tries to create course (Expect 403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Should Fail\",\n  \"description\": \"Students cannot author courses\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/courses"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-03: Course, Lessons & Enrollment (RDS)",
+      "item": [
+        {
+          "name": "INSTRUCTOR Create Course (DRAFT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.id) pm.collectionVariables.set('courseId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{instructorToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Cloud Computing with AWS\",\n  \"description\": \"Mini LMS demo course on Elastic Beanstalk, RDS, S3, and DynamoDB\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/courses"
+          }
+        },
+        {
+          "name": "INSTRUCTOR Add Lesson 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.id) pm.collectionVariables.set('lesson1Id', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{instructorToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Bai 1: Kien truc VPC & Security Group Chaining\",\n  \"orderIndex\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/courses/{{courseId}}/lessons"
+          }
+        },
+        {
+          "name": "INSTRUCTOR Add Lesson 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.id) pm.collectionVariables.set('lesson2Id', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{instructorToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Bai 2: S3 Presigned URL & DynamoDB Progress\",\n  \"orderIndex\": 2\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/courses/{{courseId}}/lessons"
+          }
+        },
+        {
+          "name": "INSTRUCTOR Publish Course",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{instructorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"PUBLISHED\"\n}" },
+            "url": "{{baseUrl}}/api/v1/courses/{{courseId}}/status"
+          }
+        },
+        {
+          "name": "STUDENT Enroll in Course (Expect 201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/api/v1/courses/{{courseId}}/enroll"
+          }
+        },
+        {
+          "name": "STUDENT Duplicate Enroll (Expect 409 Conflict)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/api/v1/courses/{{courseId}}/enroll"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-05 & TC-06: S3 Presigned URL Upload, Quota & Play",
+      "item": [
+        {
+          "name": "Quota Negative: Request > 500 MB (Expect 413)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{instructorToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"video/mp4\",\n  \"fileSizeBytes\": 600000000\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/lessons/{{lesson1Id}}/video/upload-url"
+          }
+        },
+        {
+          "name": "1. Request S3 Presigned Upload URL (Lesson 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.uploadUrl) pm.collectionVariables.set('uploadUrl', json.data.uploadUrl);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{instructorToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"video/mp4\",\n  \"fileSizeBytes\": 5242880\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/lessons/{{lesson1Id}}/video/upload-url"
+          }
+        },
+        {
+          "name": "2. Direct PUT Video File to S3 (Select binary .mp4 in Body tab!)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "video/mp4" }],
+            "body": { "mode": "file", "file": { "src": "" } },
+            "url": "{{uploadUrl}}"
+          }
+        },
+        {
+          "name": "3. Confirm Upload (Backend verifies HeadObject on S3)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{instructorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"durationSec\": 600\n}" },
+            "url": "{{baseUrl}}/api/v1/lessons/{{lesson1Id}}/video/confirm"
+          }
+        },
+        {
+          "name": "4. STUDENT Get Presigned Play URL",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.playUrl) pm.collectionVariables.set('playUrl', json.data.playUrl);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/api/v1/lessons/{{lesson1Id}}/video/play-url"
+          }
+        },
+        {
+          "name": "Check System Video Storage Quota (500 MB Limit)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{instructorToken}}" }],
+            "url": "{{baseUrl}}/api/v1/videos/quota"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-07: Learning Progress (DynamoDB)",
+      "item": [
+        {
+          "name": "PUT Heartbeat Lesson 1 (550/600s -> Completed)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"watchedSeconds\": 550,\n  \"durationSeconds\": 600\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/progress/lessons/{{lesson1Id}}"
+          }
+        },
+        {
+          "name": "PUT Heartbeat Lesson 2 (580/600s -> Course COMPLETED in RDS)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"watchedSeconds\": 580,\n  \"durationSeconds\": 600\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/progress/lessons/{{lesson2Id}}"
+          }
+        },
+        {
+          "name": "GET Course Progress (Query DynamoDB by USER#uid + COURSE#cid#)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/api/v1/courses/{{courseId}}/progress"
+          }
+        },
+        {
+          "name": "GET My Enrollments (Verify status = COMPLETED & 100%)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/api/v1/enrollments/my"
+          }
+        }
+      ]
+    }
+  ]
+}
