@@ -1,0 +1,47 @@
+:root {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Navy + Sky Blue Coursera-inspired light palette (WCAG AA+ contrast) */
+  --navy-950: #020617;
+  --navy-900: #0f172a;
+  --navy-800: #1e293b;
+  --navy-700: #334155;
+  --text-muted: #475569;
+  --text-subtle: #64748b;
+
+  --brand-700: #0369a1;
+  --brand-800: #075985;
+  --brand-600: #0284c7;
+  --brand-100: #e0f2fe;
+  --brand-50: #f0f9ff;
+
+  --success-700: #047857;
+  --success-600: #059669;
+  --success-100: #dcfce7;
+  --success-50: #ecfdf5;
+
+  --warning-700: #b45309;
+  --warning-100: #fef3c7;
+  --warning-50: #fffbeb;
+
+  --danger-700: #b91c1c;
+  --danger-600: #dc2626;
+  --danger-100: #fee2e2;
+  --danger-50: #fef2f2;
+
+  --bg-page: #f8fafc;
+  --bg-card: #ffffff;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.07);
+  --shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.14);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --container-max: 1200px;
+  --nav-height: 68px;
+}
+
