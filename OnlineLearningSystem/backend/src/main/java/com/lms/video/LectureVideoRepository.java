@@ -11,10 +11,10 @@ public interface LectureVideoRepository extends JpaRepository<LectureVideo, Long
 
     Optional<LectureVideo> findByLessonId(Long lessonId);
 
-    @Query("SELECT COALESCE(SUM(v.fileSizeBytes), 0) FROM LectureVideo v WHERE v.uploadStatus IN :statuses")
+    @Query("SELECT COALESCE(SUM(CASE WHEN v.uploadStatus IN :statuses THEN v.fileSizeBytes ELSE 0L END), 0L) + COALESCE(SUM(v.pendingFileSizeBytes), 0L) FROM LectureVideo v")
     long sumFileSizeBytesByStatusIn(@Param("statuses") Collection<VideoUploadStatus> statuses);
 
-    @Query("SELECT COALESCE(SUM(v.fileSizeBytes), 0) FROM LectureVideo v WHERE v.uploadStatus IN :statuses AND v.lesson.id <> :excludeLessonId")
+    @Query("SELECT COALESCE(SUM(CASE WHEN v.uploadStatus IN :statuses THEN v.fileSizeBytes ELSE 0L END), 0L) + COALESCE(SUM(v.pendingFileSizeBytes), 0L) FROM LectureVideo v WHERE v.lesson.id <> :excludeLessonId")
     long sumFileSizeBytesByStatusInExcludingLesson(
             @Param("statuses") Collection<VideoUploadStatus> statuses,
             @Param("excludeLessonId") Long excludeLessonId

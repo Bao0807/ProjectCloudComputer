@@ -4,6 +4,8 @@ import com.lms.config.AppProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -17,6 +19,9 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -100,6 +105,35 @@ public class S3StorageGateway {
             log.info("Deleted S3 object: bucket={}, key={}", getBucketName(), s3Key);
         } catch (Exception ex) {
             log.warn("Failed to delete S3 object bucket={}, key={}: {}", getBucketName(), s3Key, ex.getMessage());
+        }
+    }
+
+    /**
+     * Defers S3 deletions until after the surrounding DB transaction commits,
+     * preventing orphaned metadata or premature video loss on rollback.
+     */
+    public void deleteObjectsAfterCommit(String... s3Keys) {
+        deleteObjectsAfterCommit(Arrays.asList(s3Keys));
+    }
+
+    public void deleteObjectsAfterCommit(Collection<String> s3Keys) {
+        List<String> keysToDelete = s3Keys.stream()
+                .filter(k -> k != null && !k.isBlank())
+                .distinct()
+                .toList();
+        if (keysToDelete.isEmpty()) {
+            return;
+        }
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    keysToDelete.forEach(S3StorageGateway.this::deleteObjectQuietly);
+                }
+            });
+        } else {
+            keysToDelete.forEach(this::deleteObjectQuietly);
         }
     }
 }

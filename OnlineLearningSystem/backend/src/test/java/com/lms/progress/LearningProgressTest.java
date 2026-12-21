@@ -27,13 +27,27 @@ class LearningProgressTest {
         assertThat(progress.getProgressPercent()).isEqualTo(90.0);
         assertThat(progress.hasCompleted()).isTrue();
 
-        // Rewatching from the beginning should not un-complete the lesson
+        // Rewatching from the beginning keeps high-water-mark progressPercent and completed sticky
         progress.updatePosition(10, 600);
         assertThat(progress.hasCompleted()).isTrue();
+        assertThat(progress.getProgressPercent()).isEqualTo(90.0);
         assertThat(progress.getResumeSecond()).isEqualTo(10);
 
-        // Near end of video resets resume position to 0
+        // Reaching 100% updates high-water-mark and resets resume position to 0 near the end
         progress.updatePosition(599, 600);
+        assertThat(progress.getProgressPercent()).isEqualTo(99.83);
         assertThat(progress.getResumeSecond()).isEqualTo(0);
+    }
+
+    @Test
+    void shouldNeverDecreasePartialProgressWhenReplaying() {
+        LearningProgress progress = new LearningProgress(1L, 2L, 3L);
+
+        progress.updatePosition(300, 600);
+        assertThat(progress.getProgressPercent()).isEqualTo(50.0);
+
+        progress.updatePosition(24, 600);
+        assertThat(progress.getProgressPercent()).isEqualTo(50.0);
+        assertThat(progress.getResumeSecond()).isEqualTo(24);
     }
 }

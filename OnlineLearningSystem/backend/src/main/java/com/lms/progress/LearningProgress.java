@@ -66,10 +66,13 @@ public class LearningProgress {
         this.watchedSeconds = safeWatched;
         this.durationSeconds = safeDuration;
 
-        double pct = safeDuration > 0
+        double currentPct = safeDuration > 0
                 ? Math.min(100.0, (safeWatched * 100.0) / safeDuration)
                 : 0.0;
-        this.progressPercent = Math.round(pct * 100.0) / 100.0;
+        double roundedCurrent = Math.round(currentPct * 100.0) / 100.0;
+        // Keep high-water mark so replaying a lesson from the start never drops progressPercent
+        double previousBest = this.progressPercent != null ? this.progressPercent : 0.0;
+        this.progressPercent = Math.max(previousBest, roundedCurrent);
 
         boolean alreadyCompleted = Boolean.TRUE.equals(this.completed);
         this.completed = alreadyCompleted || this.progressPercent >= COMPLETION_THRESHOLD_PERCENT;

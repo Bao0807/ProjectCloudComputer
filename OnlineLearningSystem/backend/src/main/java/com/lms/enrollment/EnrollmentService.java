@@ -16,7 +16,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class EnrollmentService {
@@ -67,19 +73,37 @@ public class EnrollmentService {
                 })
                 .orElseGet(() -> enrollmentRepository.save(new Enrollment(student, course)));
 
-        int totalLessons = lessonRepository.countByCourseId(courseId);
-        return toResponse(enrollment, totalLessons, 0L);
+        List<Long> validLessonIds = lessonRepository.findIdsByCourseId(courseId);
+        long completedLessons = countCompletedLessonsSafely(studentId, courseId, new HashSet<>(validLessonIds));
+        return toResponse(enrollment, validLessonIds.size(), completedLessons);
     }
 
     @Transactional(readOnly = true)
     public List<EnrollmentResponse> getMyEnrollments(Long studentId) {
         List<Enrollment> enrollments = enrollmentRepository.findAllByStudentIdWithCourse(studentId);
+        if (enrollments.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> courseIds = enrollments.stream().map(e -> e.getCourse().getId()).toList();
+        Map<Long, Set<Long>> validLessonIdsByCourse = new HashMap<>();
+        for (Object[] row : lessonRepository.findCourseAndLessonIdsByCourseIds(courseIds)) {
+            long cId = ((Number) row[0]).longValue();
+            long lId = ((Number) row[1]).longValue();
+            validLessonIdsByCourse.computeIfAbsent(cId, ignored -> new HashSet<>()).add(lId);
+        }
+
+        // Single DynamoDB Query per student instead of one Query per enrollment
+        Map<Long, List<LearningProgress>> progressByCourse = fetchProgressGroupedByCourseSafely(studentId);
+
         return enrollments.stream()
                 .map(enrollment -> {
                     Long courseId = enrollment.getCourse().getId();
-                    int totalLessons = lessonRepository.countByCourseId(courseId);
-                    long completedLessons = countCompletedLessonsSafely(studentId, courseId);
-                    return toResponse(enrollment, totalLessons, completedLessons);
+                    Set<Long> validLessonIds = validLessonIdsByCourse.getOrDefault(courseId, Set.of());
+                    long completedLessons = progressByCourse.getOrDefault(courseId, List.of()).stream()
+                            .filter(lp -> lp.hasCompleted() && validLessonIds.contains(lp.getLessonId()))
+                            .count();
+                    return toResponse(enrollment, validLessonIds.size(), completedLessons);
                 })
                 .toList();
     }
@@ -97,15 +121,28 @@ public class EnrollmentService {
         return toResponse(saved, totalLessons, 0L);
     }
 
-    private long countCompletedLessonsSafely(Long studentId, Long courseId) {
+    private long countCompletedLessonsSafely(Long studentId, Long courseId, Set<Long> validLessonIds) {
+        if (validLessonIds.isEmpty()) {
+            return 0L;
+        }
         try {
             return progressRepository.findByUserAndCourse(studentId, courseId).stream()
-                    .filter(LearningProgress::hasCompleted)
+                    .filter(lp -> lp.hasCompleted() && validLessonIds.contains(lp.getLessonId()))
                     .count();
         } catch (Exception ex) {
             log.warn("Could not read DynamoDB progress for student={}, course={}: {}",
                     studentId, courseId, ex.getMessage());
             return 0L;
+        }
+    }
+
+    private Map<Long, List<LearningProgress>> fetchProgressGroupedByCourseSafely(Long studentId) {
+        try {
+            return progressRepository.findByUser(studentId).stream()
+                    .collect(Collectors.groupingBy(LearningProgress::getCourseId));
+        } catch (Exception ex) {
+            log.warn("Could not read DynamoDB progress for student={}: {}", studentId, ex.getMessage());
+            return Collections.emptyMap();
         }
     }
 
