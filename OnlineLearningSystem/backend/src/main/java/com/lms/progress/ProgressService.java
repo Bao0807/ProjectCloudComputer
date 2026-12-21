@@ -14,8 +14,10 @@ import com.lms.progress.ProgressDtos.LessonProgressResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -49,20 +51,28 @@ public class ProgressService {
                 .filter(Enrollment::isActive)
                 .orElseThrow(() -> ApiException.forbidden("You must be actively enrolled in this course to record progress"));
 
-        int effectiveDuration = resolveDuration(request.durationSeconds(), lesson);
+        if (!lesson.hasPlayableVideo()) {
+            throw ApiException.badRequest("Lesson video must be READY before recording progress");
+        }
+        int effectiveDuration = lesson.getVideo().getDurationSec();
+        if (effectiveDuration <= 0) {
+            throw ApiException.badRequest("Lesson video has no valid duration recorded");
+        }
         LearningProgress progress = progressRepository.findByUserAndLesson(studentId, courseId, lessonId)
                 .orElseGet(() -> new LearningProgress(studentId, courseId, lessonId));
 
         progress.updatePosition(request.watchedSeconds(), effectiveDuration);
         progressRepository.save(progress);
 
-        // Evaluate whether all lessons in the course are now completed -> sync Enrollment status in RDS
-        int totalLessons = lessonRepository.countByCourseId(courseId);
+        // Evaluate only lessons that currently exist in RDS to avoid orphaned DynamoDB items skewing completion
+        Set<Long> validLessonIds = new HashSet<>(lessonRepository.findIdsByCourseId(courseId));
         List<LearningProgress> courseProgress = progressRepository.findByUserAndCourse(studentId, courseId);
-        long completedLessons = courseProgress.stream().filter(LearningProgress::hasCompleted).count();
+        long completedLessons = courseProgress.stream()
+                .filter(lp -> lp.hasCompleted() && validLessonIds.contains(lp.getLessonId()))
+                .count();
 
         EnrollmentStatus beforeStatus = enrollment.getStatus();
-        enrollment.evaluateCompletion(completedLessons, totalLessons);
+        enrollment.evaluateCompletion(completedLessons, validLessonIds.size());
         if (enrollment.getStatus() != beforeStatus) {
             enrollmentRepository.save(enrollment);
         }
@@ -113,15 +123,5 @@ public class ProgressService {
         return progressRepository.findByUser(userId).stream()
                 .map(lp -> LessonProgressResponse.from(lp, null))
                 .toList();
-    }
-
-    private int resolveDuration(Integer requestedDuration, Lesson lesson) {
-        if (requestedDuration != null && requestedDuration > 0) {
-            return requestedDuration;
-        }
-        if (lesson.getVideo() != null && lesson.getVideo().getDurationSec() > 0) {
-            return lesson.getVideo().getDurationSec();
-        }
-        return 0;
     }
 }

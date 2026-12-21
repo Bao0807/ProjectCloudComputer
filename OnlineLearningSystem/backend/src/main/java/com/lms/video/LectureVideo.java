@@ -55,6 +55,15 @@ public class LectureVideo {
     @Column(name = "uploaded_at", nullable = false)
     private Instant uploadedAt;
 
+    @Column(name = "pending_s3_key", length = 512)
+    private String pendingS3Key;
+
+    @Column(name = "pending_file_size_bytes")
+    private Long pendingFileSizeBytes;
+
+    @Column(name = "pending_content_type", length = 100)
+    private String pendingContentType;
+
     protected LectureVideo() {
     }
 
@@ -75,10 +84,24 @@ public class LectureVideo {
         }
     }
 
-    public void validateMetadata(long maxSingleVideoBytes) {
-        if (contentType == null || !ALLOWED_CONTENT_TYPES.contains(contentType.toLowerCase())) {
+    public static String normalizeContentType(String rawContentType) {
+        if (rawContentType == null) {
+            return null;
+        }
+        String lower = rawContentType.trim().toLowerCase();
+        int semicolon = lower.indexOf(';');
+        return (semicolon >= 0 ? lower.substring(0, semicolon) : lower).trim();
+    }
+
+    public static void validateVideoContentType(String contentType) {
+        String normalized = normalizeContentType(contentType);
+        if (normalized == null || !ALLOWED_CONTENT_TYPES.contains(normalized)) {
             throw ApiException.badRequest("Unsupported content type. Allowed: " + ALLOWED_CONTENT_TYPES);
         }
+    }
+
+    public void validateMetadata(long maxSingleVideoBytes) {
+        validateVideoContentType(contentType);
         if (fileSizeBytes <= 0) {
             throw ApiException.badRequest("Video file size must be greater than 0");
         }
@@ -108,6 +131,42 @@ public class LectureVideo {
         this.storageClass = StorageClass.STANDARD;
         this.uploadStatus = VideoUploadStatus.PENDING;
         this.uploadedAt = Instant.now();
+        clearPendingReplacement();
+    }
+
+    /**
+     * Stages a replacement upload without disturbing the currently READY video object in S3.
+     */
+    public void stageReplacement(String newS3Key, long newFileSizeBytes, String newContentType) {
+        this.pendingS3Key = newS3Key;
+        this.pendingFileSizeBytes = newFileSizeBytes;
+        this.pendingContentType = newContentType;
+    }
+
+    public void commitPendingReplacement(
+            int durationSec,
+            long verifiedSizeBytes,
+            String verifiedContentType,
+            StorageClass verifiedStorageClass
+    ) {
+        this.s3Key = this.pendingS3Key;
+        this.fileSizeBytes = verifiedSizeBytes;
+        this.contentType = verifiedContentType != null ? verifiedContentType : this.pendingContentType;
+        this.durationSec = Math.max(0, durationSec);
+        this.storageClass = verifiedStorageClass != null ? verifiedStorageClass : StorageClass.STANDARD;
+        this.uploadStatus = VideoUploadStatus.READY;
+        this.uploadedAt = Instant.now();
+        clearPendingReplacement();
+    }
+
+    public void clearPendingReplacement() {
+        this.pendingS3Key = null;
+        this.pendingFileSizeBytes = null;
+        this.pendingContentType = null;
+    }
+
+    public boolean hasPendingReplacement() {
+        return this.pendingS3Key != null && !this.pendingS3Key.isBlank();
     }
 
     public void transitionToIA() {
@@ -160,5 +219,17 @@ public class LectureVideo {
 
     public Instant getUploadedAt() {
         return uploadedAt;
+    }
+
+    public String getPendingS3Key() {
+        return pendingS3Key;
+    }
+
+    public Long getPendingFileSizeBytes() {
+        return pendingFileSizeBytes;
+    }
+
+    public String getPendingContentType() {
+        return pendingContentType;
     }
 }

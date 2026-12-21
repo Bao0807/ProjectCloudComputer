@@ -81,7 +81,8 @@ public class VideoController {
     }
 
     @GetMapping("/videos/quota")
-    @Operation(summary = "Check current system-wide video storage usage against the 500 MB Learner Lab quota")
+    @PreAuthorize("hasRole('INSTRUCTOR')")
+    @Operation(summary = "Check current system-wide video storage usage against the 500 MB Learner Lab quota (INSTRUCTOR only)")
     public ApiResponse<StorageQuotaResponse> getQuota() {
         return ApiResponse.ok(videoService.getStorageQuota());
     }

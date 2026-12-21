@@ -81,12 +81,16 @@ public final class CourseDtos {
             Instant uploadedAt
     ) {
         public static VideoSummary from(LectureVideo video) {
+            return from(video, true);
+        }
+
+        public static VideoSummary from(LectureVideo video, boolean includeInternalMetadata) {
             if (video == null) {
                 return null;
             }
             return new VideoSummary(
                     video.getId(),
-                    video.getS3Key(),
+                    includeInternalMetadata ? video.getS3Key() : null,
                     video.getFileSizeBytes(),
                     video.getFileSizeMB(),
                     video.getDurationSec(),
@@ -108,13 +112,17 @@ public final class CourseDtos {
             Instant createdAt
     ) {
         public static LessonResponse from(Lesson lesson) {
+            return from(lesson, true);
+        }
+
+        public static LessonResponse from(Lesson lesson, boolean includeInternalMetadata) {
             return new LessonResponse(
                     lesson.getId(),
                     lesson.getCourse().getId(),
                     lesson.getTitle(),
                     lesson.getOrderIndex(),
                     lesson.hasPlayableVideo(),
-                    VideoSummary.from(lesson.getVideo()),
+                    VideoSummary.from(lesson.getVideo(), includeInternalMetadata),
                     lesson.getCreatedAt()
             );
         }
@@ -128,6 +136,7 @@ public final class CourseDtos {
             Long instructorId,
             String instructorName,
             int lessonCount,
+            int readyVideoCount,
             Instant createdAt,
             Instant updatedAt
     ) {
