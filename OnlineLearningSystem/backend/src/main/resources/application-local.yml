@@ -5,6 +5,10 @@ spring:
     password: ${DB_PASSWORD:lmslocal123}
     driver-class-name: org.postgresql.Driver
 
+app:
+  jwt:
+    secret: ${JWT_SECRET:local-dev-only-jwt-secret-key-change-in-production-must-be-64-chars-min-2026}
+
 logging:
   level:
     com.lms: DEBUG
