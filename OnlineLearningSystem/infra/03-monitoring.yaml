@@ -1,0 +1,400 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  CloudWatch Monitoring, Log Metric Filters, Alarms, SNS Alerts, and Dashboard
+  for the Online Learning System (Mini LMS) in AWS Academy Learner Lab.
+
+Parameters:
+  ProjectTag:
+    Type: String
+    Default: LMS-Video-Platform
+  EnvironmentName:
+    Type: String
+    Default: dev
+  OwnerTag:
+    Type: String
+    Default: baotai
+  CostCenterTag:
+    Type: String
+    Default: Cloud-Course
+  EBEnvironmentName:
+    Type: String
+    Default: lms-backend-dev
+  EBAppLogGroupName:
+    Type: String
+    Default: /aws/elasticbeanstalk/lms-backend-dev/var/log/web.stdout.log
+  NginxAccessLogGroupName:
+    Type: String
+    Default: /aws/elasticbeanstalk/lms-backend-dev/var/log/nginx/access.log
+  RDSInstanceId:
+    Type: String
+    Default: lms-db-dev
+  DynamoDBTableName:
+    Type: String
+    Default: lms-learning-progress-dev
+  MetricNamespace:
+    Type: String
+    Default: LMS/Application
+  AlertEmail:
+    Type: String
+    Default: ''
+    Description: Optional primary email address for SNS alarm notifications (leave blank to skip).
+  AlertEmail2:
+    Type: String
+    Default: ''
+    Description: Optional secondary email address for SNS alarm notifications (leave blank to skip).
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, '']]
+  HasAlertEmail2: !Not [!Equals [!Ref AlertEmail2, '']]
+
+Resources:
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub lms-alerts-${EnvironmentName}
+      DisplayName: LMS Dev Alerts
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: CostCenter
+          Value: !Ref CostCenterTag
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  AlertEmailSubscription2:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail2
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail2
+
+  # ---------------- Log Metric Filters ----------------
+  AppErrorMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref EBAppLogGroupName
+      FilterPattern: '?"ERROR" ?"Exception" ?"SQLException"'
+      MetricTransformations:
+        - MetricNamespace: !Ref MetricNamespace
+          MetricName: AppErrorCount
+          MetricValue: '1'
+          DefaultValue: 0
+          Unit: Count
+
+  Nginx5xxMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref NginxAccessLogGroupName
+      FilterPattern: '[ip, id, user, ts, tz, request, status_code=5*, ...]'
+      MetricTransformations:
+        - MetricNamespace: !Ref MetricNamespace
+          MetricName: Http5xxCount
+          MetricValue: '1'
+          DefaultValue: 0
+          Unit: Count
+
+  Nginx403MetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref NginxAccessLogGroupName
+      FilterPattern: '[ip, id, user, ts, tz, request, status_code=403, ...]'
+      MetricTransformations:
+        - MetricNamespace: !Ref MetricNamespace
+          MetricName: Http403Count
+          MetricValue: '1'
+          DefaultValue: 0
+          Unit: Count
+
+  # ---------------- CloudWatch Alarms ----------------
+  AppErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub lms-${EnvironmentName}-app-errors
+      AlarmDescription: Spring Boot logged >= 5 ERROR/Exception lines in 5 minutes.
+      Namespace: !Ref MetricNamespace
+      MetricName: AppErrorCount
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: CostCenter
+          Value: !Ref CostCenterTag
+
+  Nginx5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub lms-${EnvironmentName}-http-5xx
+      AlarmDescription: Nginx returned >= 3 HTTP 5xx responses in 5 minutes.
+      Namespace: !Ref MetricNamespace
+      MetricName: Http5xxCount
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: CostCenter
+          Value: !Ref CostCenterTag
+
+  RdsCpuHighAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub lms-${EnvironmentName}-rds-high-cpu
+      AlarmDescription: RDS PostgreSQL CPU utilization >= 80% for 10 minutes.
+      Namespace: AWS/RDS
+      MetricName: CPUUtilization
+      Dimensions:
+        - Name: DBInstanceIdentifier
+          Value: !Ref RDSInstanceId
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: CostCenter
+          Value: !Ref CostCenterTag
+
+  RdsFreeStorageLowAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub lms-${EnvironmentName}-rds-low-storage
+      AlarmDescription: RDS PostgreSQL free storage dropped below 2 GB.
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions:
+        - Name: DBInstanceIdentifier
+          Value: !Ref RDSInstanceId
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 2147483648
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: CostCenter
+          Value: !Ref CostCenterTag
+
+  DynamoDbThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub lms-${EnvironmentName}-dynamodb-throttle
+      AlarmDescription: DynamoDB throttled >= 1 request in 5 minutes.
+      Namespace: AWS/DynamoDB
+      MetricName: ThrottledRequests
+      Dimensions:
+        - Name: TableName
+          Value: !Ref DynamoDBTableName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: CostCenter
+          Value: !Ref CostCenterTag
+
+  # ---------------- CloudWatch Dashboard ----------------
+  MonitoringDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub lms-${EnvironmentName}-dashboard
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "text",
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 2,
+              "properties": {
+                "markdown": "## Online Learning System (Mini LMS) — Monitoring Dashboard (${EnvironmentName})\n**EB Environment:** `${EBEnvironmentName}` · **RDS:** `${RDSInstanceId}` · **DynamoDB:** `${DynamoDBTableName}` · **Region:** `${AWS::Region}`"
+              }
+            },
+            {
+              "type": "alarm",
+              "x": 0,
+              "y": 2,
+              "width": 24,
+              "height": 3,
+              "properties": {
+                "title": "Alarm Status Overview",
+                "alarms": [
+                  "${AppErrorAlarm.Arn}",
+                  "${Nginx5xxAlarm.Arn}",
+                  "${RdsCpuHighAlarm.Arn}",
+                  "${RdsFreeStorageLowAlarm.Arn}",
+                  "${DynamoDbThrottleAlarm.Arn}"
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 5,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "Application Errors & HTTP 5xx / 403",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 300,
+                "view": "timeSeries",
+                "stacked": false,
+                "metrics": [
+                  [ "${MetricNamespace}", "AppErrorCount", { "label": "App ERROR/Exception", "color": "#dc2626" } ],
+                  [ ".", "Http5xxCount", { "label": "Nginx HTTP 5xx", "color": "#ea580c" } ],
+                  [ ".", "Http403Count", { "label": "Nginx HTTP 403 (RBAC)", "color": "#d97706" } ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 5,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "RDS PostgreSQL — CPU (%) & Connections",
+                "region": "${AWS::Region}",
+                "stat": "Average",
+                "period": 300,
+                "view": "timeSeries",
+                "metrics": [
+                  [ "AWS/RDS", "CPUUtilization", "DBInstanceIdentifier", "${RDSInstanceId}", { "label": "CPU %", "color": "#0284c7" } ],
+                  [ ".", "DatabaseConnections", ".", ".", { "label": "Connections", "yAxis": "right", "color": "#059669" } ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 11,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "RDS Free Storage Space (Bytes)",
+                "region": "${AWS::Region}",
+                "stat": "Average",
+                "period": 300,
+                "view": "timeSeries",
+                "metrics": [
+                  [ "AWS/RDS", "FreeStorageSpace", "DBInstanceIdentifier", "${RDSInstanceId}", { "label": "Free Storage", "color": "#0f766e" } ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 11,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "DynamoDB — Consumed Read/Write Capacity",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 300,
+                "view": "timeSeries",
+                "metrics": [
+                  [ "AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${DynamoDBTableName}", { "label": "Read Units", "color": "#0369a1" } ],
+                  [ ".", "ConsumedWriteCapacityUnits", ".", ".", { "label": "Write Units", "color": "#7c3aed" } ],
+                  [ ".", "ThrottledRequests", ".", ".", { "label": "Throttled", "yAxis": "right", "color": "#dc2626" } ]
+                ]
+              }
+            }
+          ]
+        }
+
+Outputs:
+  AlertTopicArn:
+    Description: SNS Topic ARN for CloudWatch Alarm notifications
+    Value: !Ref AlertTopic
+  DashboardName:
+    Description: CloudWatch Dashboard name
+    Value: !Ref MonitoringDashboard
+  DashboardUrl:
+    Description: Direct AWS Console link to the monitoring dashboard
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${MonitoringDashboard}
+  MetricNamespace:
+    Description: Custom CloudWatch metric namespace for log filters
+    Value: !Ref MetricNamespace
