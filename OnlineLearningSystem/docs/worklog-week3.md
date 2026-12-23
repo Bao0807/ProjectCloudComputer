@@ -1,0 +1,49 @@
+# NHẬT KÝ LÀM VIỆC TUẦN 3 (WEEKLY WORKLOG — WEEK 3)
+
+- **Môn học:** Cloud Computing (Đợt 2 — HK1 2026–2027)
+- **Đề tài:** Online Learning System (Mini LMS) with Lecture Video Storage
+- **Giảng viên hướng dẫn:** Huỳnh Xuân Phụng
+- **Thời gian:** Tuần 3 (Từ ngày 17/12/2026 đến ngày 23/12/2026)
+- **GitHub Repository:** [Bao0807/ProjectCloudComputer](https://github.com/Bao0807/ProjectCloudComputer.git)
+- **Mục tiêu Tuần 3:** Integration, security, monitoring (CloudWatch), and automation/IaC where applicable (hoàn thiện các luồng cốt lõi upload/play video, progress và deploy hoàn chỉnh Backend + Frontend lên AWS, mỗi hạng mục kèm commit và evidence).
+
+---
+
+## 1. Chi Tiết Công Việc Thực Hiện
+
+### A. Thành viên 1: Trần Như Bảo (MSSV: 24110161) — Tổng: 9.0 giờ
+
+| Ngày | Nội dung công việc | Giờ | Dịch vụ AWS / Tài nguyên | Link minh chứng |
+| :-: | :--- | :-: | :--- | :--- |
+| 21/12 | Xử lý góp ý Tuần 2 & sửa lỗi logic Backend: thêm Flyway `V2__add_pending_video_fields.sql` hỗ trợ thay thế video an toàn (không xóa video cũ trước khi confirm), xóa object S3 sau commit, giữ high-water-mark % tiến độ, bắt buộc video `READY` & dùng thời lượng lưu trong RDS, chặn publish khóa rỗng hoặc thiếu video `READY` (bổ sung `readyVideoCount`), đồng bộ enrollment và xử lý orphan DynamoDB; bổ sung unit test `LearningProgressTest`. | 2.0h | RDS PostgreSQL, Amazon S3, DynamoDB | [Commit `1484d3b`](https://github.com/Bao0807/ProjectCloudComputer/commit/1484d3b) · [Flyway V2](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/backend/src/main/resources/db/migration/V2__add_pending_video_fields.sql) |
+| 21/12 | Hardening bảo mật API tầng ứng dụng: bỏ fallback `JWT_SECRET` mặc định (fail-fast `< 32` bytes), đặt `/actuator/health` `show-details: when-authorized`, thêm `@PreAuthorize("hasRole('INSTRUCTOR')")` cho quota, ẩn `s3Key` khỏi public/student, thêm HTTP security headers (`nosniff`, `DENY`, `no-referrer`, `Permissions-Policy`), bổ sung handler `400`/`405` và mở rộng `LmsEndToEndApiTest`. | 1.5h | Spring Security, Elastic Beanstalk | [Commit `b51e960`](https://github.com/Bao0807/ProjectCloudComputer/commit/b51e960) · [LmsEndToEndApiTest](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/backend/src/test/java/com/lms/LmsEndToEndApiTest.java) |
+| 21/12 | Triển khai & tái cấu trúc giao diện Frontend chính thức (`CloudLearn`) bằng React + TypeScript + Vite + Zustand theo kiến trúc Feature-Based + Single Common Layer (`app/`, `common/`, `stores/`, `features/`, `lib/`, `services/`, `mocks/` hỗ trợ `VITE_USE_MOCK`), vá vòng lặp `useToastStore()`, tự làm mới Presigned URL khi hết hạn, chặn stale `playData`, đồng bộ enum `PENDING`, bỏ nút hoàn thành giả ở chế độ thật, thêm cảnh báo/chặn publish thiếu video; viết script `deploy-frontend-s3.ps1`. | 2.5h | React + TypeScript + Vite, Amazon S3 | [Commit `5121d5f`](https://github.com/Bao0807/ProjectCloudComputer/commit/5121d5f) · [Commit `dbca47d`](https://github.com/Bao0807/ProjectCloudComputer/commit/dbca47d) · [Merge `980b3f5`](https://github.com/Bao0807/ProjectCloudComputer/commit/980b3f5) |
+| 23/12 | Code phần Security & Monitoring IaC: tích hợp `software.amazon.awssdk:ssm` + `SsmSecretsEnvironmentPostProcessor` (kèm `META-INF/spring.factories` và `SsmSecretsEnvironmentPostProcessorTest`) tự nạp secret từ SSM khi profile `aws` bật (fallback an toàn về env var); viết file policy `s3-video-ssl-only-policy.json` (`aws:SecureTransport: false -> Deny`) và template CloudFormation `infra/03-monitoring.yaml` (SNS 2 emails, 3 Log Metric Filters, 5 Alarms, Dashboard `lms-dev-dashboard`). | 1.5h | AWS SSM, CloudFormation, CloudWatch, SNS, S3 | [SsmSecretsEnvironmentPostProcessor](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/backend/src/main/java/com/lms/config/SsmSecretsEnvironmentPostProcessor.java) · [S3 SSL-only Policy](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/infra/policies/s3-video-ssl-only-policy.json) · [CloudFormation `03-monitoring.yaml`](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/infra/03-monitoring.yaml) |
+| 23/12 | Build và deploy Backend `lms-backend-version-2` (`Corretto 21 AL2023`) lên Elastic Beanstalk `lms-backend-dev`; xử lý lỗi EC2 cũ (`i-0666a1a71efec7a5a`) bị kẹt bootstrap `RESULT=1` do SCP lúc dừng Lab bằng `rebuild-environment`, cập nhật `CORS_ALLOWED_ORIGINS` chứa URL Frontend S3, xác nhận email cảnh báo SNS, kiểm chứng `/actuator/health` `UP`, CORS preflight `200`, upload video trực tiếp S3 và phát video `206 Partial Content` live. | 1.5h | Elastic Beanstalk (`lms-backend-dev`), EC2 (`t3.micro`), Amazon S3, Amazon SNS | [Ảnh EB v2 Green](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/eb_v2_corretto21_green.png) · [Ảnh EC2 Rebuild](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/ec2_rebuild_terminated_old_instance.png) · [Ảnh Video 206 Streaming](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/network_s3_video_206_streaming.png) · [Ảnh Frontend Live Upload S3](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/frontend_instructor_s3_upload_live.png) · [Ảnh SNS Confirmed](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/sns_subscription_confirmed.jpg) |
+| | **Tổng cộng** | **9.0h** | | |
+
+---
+
+### B. Thành viên 2: Nguyễn Chí Tài (MSSV: 24110320) — Tổng: 8.5 giờ
+
+| Ngày | Nội dung công việc | Giờ | Dịch vụ AWS / Tài nguyên | Link minh chứng |
+| :-: | :--- | :-: | :--- | :--- |
+| 21/12 | Triển khai & cấu hình Frontend trên AWS S3: tạo bucket riêng `lms-frontend-baotai-dev` (`us-east-1`), upload bản build production `dist/` (`index.html`, `assets/`), bật Static Website Hosting (SPA fallback `index.html`), cấu hình Bucket Policy `PublicReadStaticWebsite`, siết chặn ACL (`BlockPublicAcls`/`IgnorePublicAcls = true`), gắn đủ 5 tags chuẩn và cập nhật CORS của bucket video `lms-video-storage-baotai-dev`. | 3.0h | Amazon S3 (`lms-frontend-baotai-dev`, `lms-video-storage-baotai-dev`) | [Ảnh Upload `dist/` lên S3](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/s3_frontend_dist_upload.jpg) · [Ảnh Bucket Policy Frontend](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/s3_frontend_public_bucket_policy.jpg) |
+| 23/12 | Cấu hình bảo mật tầng AWS: áp S3 SSL-only Bucket Policy `DenyInsecureTransport` (`aws:SecureTransport: false -> Deny`) lên `lms-video-storage-baotai-dev` (xác minh HTTP/HTTPS gốc đều trả `403`); kiểm tra quyền SSM `SecureString` trên Learner Lab, xoay mật khẩu master mạnh cho RDS `lms-db-dev` (`db.t4g.micro`, PostgreSQL `18.3`, `Encrypted: true`, `Public: false`), tạo `/lms/dev/db-password` & `/lms/dev/jwt-secret` trên SSM Parameter Store và xác nhận log `LabInstanceProfile` đọc thành công cả 2 secret. | 3.0h | AWS SSM Parameter Store, Amazon RDS (`lms-db-dev`), Amazon S3, CloudWatch Logs | [Ảnh S3 Block Public & Policy](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/s3_video_ssl_policy_blocked.png) |
+| 23/12 | Triển khai giám sát trên AWS: validate và deploy stack CloudFormation `lms-monitoring-dev` (`CREATE_COMPLETE`) từ `infra/03-monitoring.yaml`, xác nhận email SNS (`lms-alerts-dev`), kiểm tra 3 Log Metric Filters, 5 CloudWatch Alarms ở trạng thái `OK` và Dashboard `lms-dev-dashboard` (6 widgets). | 2.5h | CloudFormation, CloudWatch (Logs/Metrics/Alarms/Dashboard), Amazon SNS | [Ảnh Deploy CloudFormation](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/cloudformation_monitoring_deploy.png) · [Ảnh CloudWatch Alarms OK](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/cloudwatch_alarms_overview_ok.png) · [Ảnh Email SNS Confirmation](https://github.com/Bao0807/ProjectCloudComputer/blob/main/OnlineLearningSystem/docs/evidence/week3/sns_subscription_confirmation_email.jpg) |
+| | **Tổng cộng** | **8.5h** | | |
+
+---
+
+## 2. Kế Hoạch Tuần 4 (Tổng Hợp, Hoàn Thiện & Bảo Vệ)
+
+### A. Trần Như Bảo (MSSV: 24110161) — Mục tiêu: 8.5–9.5 giờ
+- Hoàn thiện bộ IaC & script phần mạng/dữ liệu: `infra/01-network.yaml`, `infra/02-data-storage.yaml`, `infra/scripts/smoke-test.ps1`, `infra/README.md` và kiểm tra bằng `aws cloudformation validate-template`.
+- Chạy tổng duyệt end-to-end trên môi trường live (Health, Security Headers, CORS, `400`/`401`/`403`, upload S3, phát video `206` với `1.1.1.1`, resume & high-water-mark), lưu minh chứng vào `docs/evidence/week4/`.
+- Viết lại `README.md` gốc cho repo, hoàn thiện phần **Kiến trúc, Luồng xử lý, Các sự cố thực tế & Cách xử lý** trong báo cáo cuối kỳ và cập nhật `worklog-week4.md`.
+- Chuẩn bị dữ liệu & kịch bản demo 5–7 phút (1 khóa `PUBLISHED` đủ video nhẹ `faststart`, 1 khóa `DRAFT` thiếu video để demo chặn publish, kèm video quay dự phòng).
+
+### B. Nguyễn Chí Tài (MSSV: 24110320) — Mục tiêu: 8.5–9.5 giờ
+- Hoàn tất phần AWS còn tồn: xóa 2 biến plaintext `DB_PASSWORD` & `JWT_SECRET` khỏi EB Configuration (xác nhận app vẫn `UP` thuần SSM), bổ sung ảnh S3 Frontend / SSM Parameter Store nếu cần.
+- Viết nốt `infra/04-app-eb.yaml`, `infra/scripts/deploy-backend.ps1`, `infra/scripts/toggle-rds.ps1` và validate bằng AWS CLI.
+- Cập nhật sơ đồ `docs/evidence/Architecture.drawio` & `Architecture.draw.io.png` khớp 100% triển khai thực tế (`us-east-1`, CIDRs, `LabRole`/`LabInstanceProfile`, SGs, Gateway Endpoints, React S3 Static Website `HTTP`, EB `HTTP:80 → Nginx → :5000`, SSM `SecureString`, CloudWatch + SNS, S3 Video `HTTPS + SSL-only`, đánh số 3 luồng).
