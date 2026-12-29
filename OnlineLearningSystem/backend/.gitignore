@@ -10,9 +10,10 @@ target/
 .classpath
 .project
 
-# Secrets & local environment files (NEVER commit to Git!)
+# Secrets & local environment files
 .env
 .env.*
+!.env.example
 *.pem
 *.ppk
 *.key

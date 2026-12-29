@@ -1,0 +1,209 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Elastic Beanstalk application and SingleInstance environment (Corretto 21 on
+  Amazon Linux 2023) for the Online Learning System backend, wired to SSM
+  Parameter Store SecureString secrets and basic health reporting for LabRole.
+
+Parameters:
+  ProjectTag:
+    Type: String
+    Default: LMS-Video-Platform
+  EnvironmentName:
+    Type: String
+    Default: dev
+  OwnerTag:
+    Type: String
+    Default: baotai
+  CostCenterTag:
+    Type: String
+    Default: Cloud-Course
+  ApplicationName:
+    Type: String
+    Default: lms-backend
+  EBEnvironmentName:
+    Type: String
+    Default: lms-backend-dev
+  SolutionStackName:
+    Type: String
+    Default: 64bit Amazon Linux 2023 v4.14.7 running Corretto 21
+  InstanceType:
+    Type: String
+    Default: t3.micro
+  ServiceRoleName:
+    Type: String
+    Default: LabRole
+  InstanceProfileName:
+    Type: String
+    Default: LabInstanceProfile
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC ID from 01-network.yaml
+  PublicSubnet1Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: First public subnet ID from 01-network.yaml
+  PublicSubnet2Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: Second public subnet ID from 01-network.yaml
+  AppSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Application security group ID (lms-sg-app) from 01-network.yaml
+  DbHost:
+    Type: String
+    Description: RDS endpoint hostname from 02-data-storage.yaml
+  DbName:
+    Type: String
+    Default: lmsdb
+  DbPort:
+    Type: String
+    Default: '5432'
+  DbUser:
+    Type: String
+    Default: lmsadmin
+  S3BucketName:
+    Type: String
+    Default: lms-video-storage-baotai-dev
+  DynamoDBTableName:
+    Type: String
+    Default: lms-learning-progress-dev
+  FrontendBucketName:
+    Type: String
+    Default: lms-frontend-baotai-dev
+  SsmDbPasswordParam:
+    Type: String
+    Default: /lms/dev/db-password
+  SsmJwtSecretParam:
+    Type: String
+    Default: /lms/dev/jwt-secret
+
+Resources:
+  EbApplication:
+    Type: AWS::ElasticBeanstalk::Application
+    Properties:
+      ApplicationName: !Ref ApplicationName
+      Description: Online Learning System (Mini LMS) Spring Boot REST API
+      ResourceLifecycleConfig:
+        ServiceRole: !Sub arn:aws:iam::${AWS::AccountId}:role/${ServiceRoleName}
+        VersionLifecycleConfig:
+          MaxCountRule:
+            Enabled: true
+            MaxCount: 10
+            DeleteSourceFromS3: false
+
+  EbEnvironment:
+    Type: AWS::ElasticBeanstalk::Environment
+    Properties:
+      ApplicationName: !Ref EbApplication
+      EnvironmentName: !Ref EBEnvironmentName
+      Description: SingleInstance Corretto 21 environment running Spring Boot on port 5000 behind Nginx (HTTP 80)
+      SolutionStackName: !Ref SolutionStackName
+      Tier:
+        Name: WebServer
+        Type: Standard
+        Version: '1.0'
+      OptionSettings:
+        - Namespace: aws:elasticbeanstalk:environment
+          OptionName: EnvironmentType
+          Value: SingleInstance
+        - Namespace: aws:elasticbeanstalk:environment
+          OptionName: ServiceRole
+          Value: !Sub arn:aws:iam::${AWS::AccountId}:role/${ServiceRoleName}
+        - Namespace: aws:autoscaling:launchconfiguration
+          OptionName: IamInstanceProfile
+          Value: !Ref InstanceProfileName
+        - Namespace: aws:autoscaling:launchconfiguration
+          OptionName: InstanceType
+          Value: !Ref InstanceType
+        - Namespace: aws:autoscaling:launchconfiguration
+          OptionName: DisableIMDSv1
+          Value: 'true'
+        - Namespace: aws:autoscaling:launchconfiguration
+          OptionName: SecurityGroups
+          Value: !Ref AppSecurityGroupId
+        - Namespace: aws:ec2:vpc
+          OptionName: VPCId
+          Value: !Ref VpcId
+        - Namespace: aws:ec2:vpc
+          OptionName: Subnets
+          Value: !Sub ${PublicSubnet1Id},${PublicSubnet2Id}
+        - Namespace: aws:ec2:vpc
+          OptionName: AssociatePublicIpAddress
+          Value: 'true'
+        - Namespace: aws:elasticbeanstalk:healthreporting:system
+          OptionName: SystemType
+          Value: basic
+        - Namespace: aws:elasticbeanstalk:cloudwatch:logs
+          OptionName: StreamLogs
+          Value: 'true'
+        - Namespace: aws:elasticbeanstalk:cloudwatch:logs
+          OptionName: RetentionInDays
+          Value: '7'
+        - Namespace: aws:elasticbeanstalk:cloudwatch:logs
+          OptionName: DeleteOnTerminate
+          Value: 'true'
+        # Secrets (DB_PASSWORD, JWT_SECRET) are loaded at startup from SSM Parameter Store SecureString
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: SPRING_PROFILES_ACTIVE
+          Value: aws
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: SERVER_PORT
+          Value: '5000'
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: JAVA_TOOL_OPTIONS
+          Value: -Xms128m -Xmx512m
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: AWS_REGION
+          Value: !Ref AWS::Region
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: DB_HOST
+          Value: !Ref DbHost
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: DB_PORT
+          Value: !Ref DbPort
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: DB_NAME
+          Value: !Ref DbName
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: DB_USER
+          Value: !Ref DbUser
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: S3_BUCKET_NAME
+          Value: !Ref S3BucketName
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: S3_VIDEO_PREFIX
+          Value: videos/
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: DYNAMODB_TABLE
+          Value: !Ref DynamoDBTableName
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: SSM_ENABLED
+          Value: 'true'
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: SSM_DB_PASSWORD_PARAM
+          Value: !Ref SsmDbPasswordParam
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: SSM_JWT_SECRET_PARAM
+          Value: !Ref SsmJwtSecretParam
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: CORS_ALLOWED_ORIGINS
+          Value: !Sub http://localhost:5173,http://localhost:3000,http://127.0.0.1:5500,http://${FrontendBucketName}.s3-website-${AWS::Region}.amazonaws.com
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: CostCenter
+          Value: !Ref CostCenterTag
+
+Outputs:
+  ApplicationName:
+    Value: !Ref EbApplication
+  EnvironmentName:
+    Value: !Ref EbEnvironment
+  EnvironmentEndpoint:
+    Value: !GetAtt EbEnvironment.EndpointURL
+  EnvironmentUrl:
+    Value: !Sub http://${EbEnvironment.EndpointURL}
