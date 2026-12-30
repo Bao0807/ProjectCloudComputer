@@ -10,7 +10,7 @@ Hệ thống quản lý học tập trực tuyến nhỏ (Mini LMS) hỗ trợ g
 
 ## Kiến trúc tổng quan
 
-![Sơ đồ kiến trúc hệ thống](OnlineLearningSystem/docs/evidence/Architecture.draw.io.png)
+![Sơ đồ kiến trúc hệ thống](OnlineLearningSystem/docs/evidence/Architecture.drawio.png)
 
 Các thành phần chính triển khai trên AWS (`us-east-1`):
 
