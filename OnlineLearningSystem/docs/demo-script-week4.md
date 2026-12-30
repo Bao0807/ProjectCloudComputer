@@ -1,4 +1,4 @@
-# Kịch Bản Quay Demo Tuần 4 (5–7 phút — Chỉ Thao Tác)
+# Kịch Bản Quay Demo Tuần 4 (5–7 phút)
 
 - **Người quay:** Nguyễn Chí Tài (`24110320`)
 - **Thời lượng mục tiêu:** ~6 phút (dừng lại 2–3 giây ở mỗi màn hình kết quả quan trọng để người xem kịp nhìn rõ)
